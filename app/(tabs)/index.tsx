@@ -1,98 +1,257 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import React, { useState } from 'react';
+import {
+  View, Text, StyleSheet, ScrollView, TouchableOpacity,
+  Modal, FlatList, Pressable, Animated,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useApp } from '@/contexts/AppContext';
+import { getColors, FONT, SPACE, RADIUS, DRINK_CONFIG, AMOUNTS } from '@/constants/theme';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+const DAYS_PT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const MONTHS_PT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+function getGreeting() {
+  const h = new Date().getHours();
+  if (h < 12) return 'Bom dia';
+  if (h < 18) return 'Boa tarde';
+  return 'Boa noite';
+}
+
+function formatDate() {
+  const d = new Date();
+  return `${DAYS_PT[d.getDay()]}, ${d.getDate()} de ${MONTHS_PT[d.getMonth()]}`;
+}
+
+type DrinkType = 'water' | 'coffee' | 'tea' | 'juice';
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const { profile, todayEntries, todayTotal, todayGoalPercent, addWaterEntry, darkMode } = useApp();
+  const C = getColors(darkMode);
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  const [modalVisible, setModalVisible] = useState(false);
+  const [selectedDrink, setSelectedDrink] = useState<DrinkType>('water');
+
+  const goalL = (profile.dailyGoal / 1000).toFixed(1);
+  const totalL = (todayTotal / 1000).toFixed(1);
+  const cupsTotal = 10;
+  const cupsFilled = Math.round(todayGoalPercent * cupsTotal);
+  const percent = Math.round(todayGoalPercent * 100);
+
+  // Next reminder mock
+  const nextReminder = '15h00';
+
+  function handleAddDrink(amount: number) {
+    addWaterEntry(selectedDrink, amount);
+    setModalVisible(false);
+  }
+
+  return (
+    <SafeAreaView style={[styles.safe, { backgroundColor: C.bg }]}>
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+
+        {/* Header */}
+        <View style={styles.header}>
+          <View>
+            <Text style={[styles.greeting, { color: C.textSecondary }]}>
+              {getGreeting()}, {profile.name} 🌟
+            </Text>
+            <Text style={[styles.dateText, { color: C.textMuted }]}>{formatDate()}</Text>
+          </View>
+          <View style={[styles.avatar, { backgroundColor: C.primary }]}>
+            <Text style={styles.avatarText}>{profile.name[0].toUpperCase()}</Text>
+          </View>
+        </View>
+
+        {/* Consumption Card */}
+        <View style={[styles.card, { backgroundColor: C.primary, shadowColor: C.primary }]}>
+          <Text style={styles.cardLabel}>CONSUMO DE HOJE</Text>
+          <Text style={styles.cardBig}>{totalL} L</Text>
+          <Text style={styles.cardMeta}>meta: {goalL}L</Text>
+
+          {/* Progress bar */}
+          <View style={styles.barBg}>
+            <View style={[styles.barFill, { width: `${percent}%` }]} />
+          </View>
+
+          <View style={styles.cardBadge}>
+            <Text style={styles.cardBadgeText}>✅ {percent}% concluído</Text>
+          </View>
+        </View>
+
+        {/* Cups tracker */}
+        <View style={[styles.section, { backgroundColor: C.bgCard, borderColor: C.border }]}>
+          <Text style={[styles.sectionTitle, { color: C.textSecondary }]}>
+            Copos registrados ({cupsFilled} de {cupsTotal})
+          </Text>
+          <View style={styles.cupsRow}>
+            {Array.from({ length: cupsTotal }).map((_, i) => (
+              <TouchableOpacity
+                key={i}
+                onPress={() => setModalVisible(true)}
+                style={[styles.cup, {
+                  backgroundColor: i < cupsFilled ? C.primary : C.primaryLight,
+                  borderColor: i < cupsFilled ? C.primaryDark : C.border,
+                }]}
+              >
+                <Text style={{ fontSize: 14 }}>💧</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
+        {/* Recent entries */}
+        {todayEntries.length > 0 && (
+          <View style={[styles.section, { backgroundColor: C.bgCard, borderColor: C.border }]}>
+            <Text style={[styles.sectionTitle, { color: C.textSecondary }]}>Últimas adições</Text>
+            {todayEntries.slice(0, 4).map(entry => {
+              const cfg = DRINK_CONFIG[entry.type];
+              return (
+                <View key={entry.id} style={[styles.entryRow, { borderColor: C.divider }]}>
+                  <Text style={styles.entryIcon}>{cfg.icon}</Text>
+                  <Text style={[styles.entryLabel, { color: C.textPrimary }]}>{cfg.label}</Text>
+                  <Text style={[styles.entryAmount, { color: C.primary }]}>{entry.amount} ml</Text>
+                </View>
+              );
+            })}
+          </View>
+        )}
+
+        {/* Next reminder */}
+        <View style={[styles.nextReminder, { backgroundColor: C.bgOverlay, borderColor: C.primary + '40' }]}>
+          <Text style={{ fontSize: 18 }}>⏰</Text>
+          <Text style={[styles.nextReminderText, { color: C.textSecondary }]}>
+            próximo lembrete: <Text style={{ color: C.primary, fontWeight: '700' }}>{nextReminder}</Text>
+          </Text>
+        </View>
+
+        {/* Add button */}
+        <TouchableOpacity
+          style={[styles.addBtn, { backgroundColor: C.primary, shadowColor: C.primary }]}
+          onPress={() => setModalVisible(true)}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.addBtnText}>+ Registrar bebida</Text>
+        </TouchableOpacity>
+
+      </ScrollView>
+
+      {/* Add drink modal */}
+      <Modal visible={modalVisible} transparent animationType="slide">
+        <Pressable style={styles.modalOverlay} onPress={() => setModalVisible(false)}>
+          <Pressable style={[styles.modalSheet, { backgroundColor: C.bgCard }]} onPress={() => {}}>
+            <View style={[styles.modalHandle, { backgroundColor: C.border }]} />
+            <Text style={[styles.modalTitle, { color: C.textPrimary }]}>Registrar bebida</Text>
+
+            {/* Drink type selector */}
+            <View style={styles.drinkRow}>
+              {(Object.entries(DRINK_CONFIG) as [DrinkType, typeof DRINK_CONFIG['water']][]).map(([key, cfg]) => (
+                <TouchableOpacity
+                  key={key}
+                  style={[styles.drinkChip, {
+                    backgroundColor: selectedDrink === key ? cfg.color + '22' : C.bgCardSecondary,
+                    borderColor: selectedDrink === key ? cfg.color : C.border,
+                    borderWidth: 1.5,
+                  }]}
+                  onPress={() => setSelectedDrink(key)}
+                >
+                  <Text style={{ fontSize: 22 }}>{cfg.icon}</Text>
+                  <Text style={[styles.drinkChipLabel, { color: selectedDrink === key ? cfg.color : C.textSecondary }]}>
+                    {cfg.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {/* Amount selector */}
+            <Text style={[styles.modalSubtitle, { color: C.textSecondary }]}>Quantidade (ml)</Text>
+            <View style={styles.amountsGrid}>
+              {AMOUNTS.map(amt => (
+                <TouchableOpacity
+                  key={amt}
+                  style={[styles.amountBtn, { backgroundColor: C.bgCardSecondary, borderColor: C.border }]}
+                  onPress={() => handleAddDrink(amt)}
+                >
+                  <Text style={[styles.amountBtnText, { color: C.textPrimary }]}>{amt} ml</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <TouchableOpacity
+              style={[styles.cancelBtn, { borderColor: C.border }]}
+              onPress={() => setModalVisible(false)}
+            >
+              <Text style={[styles.cancelBtnText, { color: C.textSecondary }]}>Cancelar</Text>
+            </TouchableOpacity>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  safe: { flex: 1 },
+  scroll: { padding: SPACE.md, paddingBottom: SPACE.xxl },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACE.md },
+  greeting: { fontSize: FONT.lg, fontWeight: '700' },
+  dateText: { fontSize: FONT.sm, marginTop: 2 },
+  avatar: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: '#fff', fontSize: FONT.md, fontWeight: '800' },
+
+  card: {
+    borderRadius: RADIUS.lg, padding: SPACE.lg, marginBottom: SPACE.md,
+    shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.3, shadowRadius: 12, elevation: 8,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  cardLabel: { color: 'rgba(255,255,255,0.75)', fontSize: FONT.xs, fontWeight: '700', letterSpacing: 1.2, marginBottom: 4 },
+  cardBig: { color: '#fff', fontSize: FONT.xxxl, fontWeight: '900', letterSpacing: -1 },
+  cardMeta: { color: 'rgba(255,255,255,0.75)', fontSize: FONT.sm, marginBottom: SPACE.md },
+  barBg: { height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.3)', marginBottom: SPACE.sm },
+  barFill: { height: 8, borderRadius: 4, backgroundColor: '#fff' },
+  cardBadge: {
+    alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.2)',
+    paddingHorizontal: 12, paddingVertical: 4, borderRadius: RADIUS.full,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  cardBadgeText: { color: '#fff', fontSize: FONT.sm, fontWeight: '600' },
+
+  section: { borderRadius: RADIUS.md, padding: SPACE.md, marginBottom: SPACE.md, borderWidth: 1 },
+  sectionTitle: { fontSize: FONT.sm, fontWeight: '600', marginBottom: SPACE.sm },
+  cupsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  cup: { width: 42, height: 44, borderRadius: RADIUS.sm, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 },
+
+  entryRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderTopWidth: 1 },
+  entryIcon: { fontSize: 20, marginRight: SPACE.sm },
+  entryLabel: { flex: 1, fontSize: FONT.base, fontWeight: '500' },
+  entryAmount: { fontSize: FONT.base, fontWeight: '700' },
+
+  nextReminder: {
+    flexDirection: 'row', alignItems: 'center', gap: SPACE.sm,
+    borderRadius: RADIUS.md, padding: SPACE.md, marginBottom: SPACE.md, borderWidth: 1,
   },
+  nextReminderText: { fontSize: FONT.sm, fontWeight: '500' },
+
+  addBtn: {
+    borderRadius: RADIUS.full, padding: 16, alignItems: 'center',
+    shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.35, shadowRadius: 10, elevation: 6,
+  },
+  addBtnText: { color: '#fff', fontSize: FONT.md, fontWeight: '700' },
+
+  // Modal
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
+  modalSheet: { borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl, padding: SPACE.lg, paddingBottom: 36 },
+  modalHandle: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: SPACE.md },
+  modalTitle: { fontSize: FONT.lg, fontWeight: '800', marginBottom: SPACE.md },
+  drinkRow: { flexDirection: 'row', gap: 10, marginBottom: SPACE.md },
+  drinkChip: {
+    flex: 1, alignItems: 'center', paddingVertical: 10,
+    borderRadius: RADIUS.md, gap: 4,
+  },
+  drinkChipLabel: { fontSize: FONT.xs, fontWeight: '600' },
+  modalSubtitle: { fontSize: FONT.sm, fontWeight: '600', marginBottom: SPACE.sm },
+  amountsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: SPACE.md },
+  amountBtn: {
+    paddingVertical: 10, paddingHorizontal: 16, borderRadius: RADIUS.md, borderWidth: 1,
+  },
+  amountBtnText: { fontSize: FONT.base, fontWeight: '600' },
+  cancelBtn: { borderWidth: 1, borderRadius: RADIUS.full, padding: 14, alignItems: 'center' },
+  cancelBtnText: { fontSize: FONT.base, fontWeight: '600' },
 });
