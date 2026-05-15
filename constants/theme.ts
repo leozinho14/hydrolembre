@@ -2,33 +2,33 @@
 
 export const COLORS_LIGHT = {
   // Brand
-  primary: '#2DBEFF',
-  primaryDark: '#1A9FDE',
-  primaryLight: '#E8F7FF',
-  accent: '#FFC857',
-  danger: '#FF6B6B',
-  success: '#4CAF50',
+  primary: '#0077CC', // Deeper blue for better accessibility (4.5:1 contrast)
+  primaryDark: '#005FA3',
+  primaryLight: '#EBF5FF',
+  accent: '#FFB82B',
+  danger: '#FF5252',
+  success: '#388E3C',
 
   // Background layers
-  bg: '#F0F8FF',
+  bg: '#F5FAFE',
   bgCard: '#FFFFFF',
-  bgCardSecondary: '#F5FBFF',
-  bgOverlay: 'rgba(45,190,255,0.07)',
+  bgCardSecondary: '#F0F7FD',
+  bgOverlay: 'rgba(0,168,255,0.08)',
 
   // Text
-  textPrimary: '#0D2B45',
-  textSecondary: '#5A7A99',
-  textMuted: '#9BB5C8',
+  textPrimary: '#0A2540',
+  textSecondary: '#425466',
+  textMuted: '#7A8C9F',
   textOnPrimary: '#FFFFFF',
 
   // Borders & Dividers
-  border: '#D6EEFA',
-  divider: '#E8F4FD',
+  border: '#D0E1F0',
+  divider: '#E5EEF5',
 
   // Tab bar
   tabBarBg: '#FFFFFF',
-  tabBarActive: '#2DBEFF',
-  tabBarInactive: '#9BB5C8',
+  tabBarActive: '#00A8FF',
+  tabBarInactive: '#7A8C9F',
 
   // Status bar
   statusBar: 'dark' as const,

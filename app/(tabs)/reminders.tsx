@@ -17,25 +17,33 @@ export default function RemindersScreen() {
   const [editingId, setEditingId] = useState<string | null>(null);
 
   const onPickerChange = (event: any, selectedDate?: Date) => {
+    // On Android, the picker is a dialog. If user clicks OK (set), we save.
     if (Platform.OS === 'android') {
       setShowPicker(false);
-    }
-    
-    if (event.type === 'set' && selectedDate) {
-      const h = selectedDate.getHours().toString().padStart(2, '0');
-      const m = selectedDate.getMinutes().toString().padStart(2, '0');
-      const timeStr = `${h}:${m}`;
-
-      if (editingId) {
-        // Edit existing
-        handleUpdateReminder(editingId, timeStr);
+      if (event.type === 'set' && selectedDate) {
+        handleSave(selectedDate);
       } else {
-        // Add new
-        handleAddNew(timeStr);
+        setEditingId(null);
       }
     } else {
-      setEditingId(null);
+      // On iOS, we just update the state as they scroll
+      if (selectedDate) {
+        setPickerTime(selectedDate);
+      }
     }
+  };
+
+  const handleSave = async (date: Date) => {
+    const h = date.getHours().toString().padStart(2, '0');
+    const m = date.getMinutes().toString().padStart(2, '0');
+    const timeStr = `${h}:${m}`;
+
+    if (editingId) {
+      await handleUpdateReminder(editingId, timeStr);
+    } else {
+      await handleAddNew(timeStr);
+    }
+    setShowPicker(false);
   };
 
   const handleAddNew = async (time: string) => {
@@ -106,8 +114,8 @@ export default function RemindersScreen() {
                   setShowPicker(true);
                 }}
               >
-                <Text style={[styles.timeText, { color: C.primary }]}>{r.time}</Text>
-                <Text style={[styles.editText, { color: C.textMuted }]}>Editar</Text>
+                <Text style={[styles.timeText, { color: darkMode ? C.textPrimary : '#000000' }]}>{r.time}</Text>
+                <Text style={[styles.editText, { color: C.primary }]}>Editar</Text>
               </TouchableOpacity>
 
               <View style={styles.actions}>
@@ -146,18 +154,16 @@ export default function RemindersScreen() {
             is24Hour={true}
             display={Platform.OS === 'ios' ? 'spinner' : 'default'}
             onChange={onPickerChange}
+            textColor={darkMode ? '#FFFFFF' : '#000000'}
           />
         )}
         
         {Platform.OS === 'ios' && showPicker && (
           <TouchableOpacity 
             style={[styles.iosConfirm, { backgroundColor: C.success }]}
-            onPress={() => {
-              onPickerChange({ type: 'set' }, pickerTime);
-              setShowPicker(false);
-            }}
+            onPress={() => handleSave(pickerTime)}
           >
-            <Text style={{ color: '#fff', fontWeight: '700' }}>Confirmar Horário</Text>
+            <Text style={{ color: '#fff', fontWeight: '700', fontSize: 16 }}>Confirmar Horário</Text>
           </TouchableOpacity>
         )}
       </ScrollView>

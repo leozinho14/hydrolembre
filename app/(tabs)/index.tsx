@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   Modal, FlatList, Pressable, Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '@/contexts/AppContext';
+import { useWater } from '@/hooks/useWater';
 import { getColors, FONT, SPACE, RADIUS, DRINK_CONFIG, AMOUNTS } from '@/constants/theme';
+import { CONQUISTAS_DATA } from '@/constants/conquistas';
 
 const DAYS_PT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const MONTHS_PT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -25,8 +27,30 @@ function formatDate() {
 type DrinkType = 'water' | 'coffee' | 'tea' | 'juice';
 
 export default function HomeScreen() {
-  const { profile, todayEntries, todayTotal, todayGoalPercent, addWaterEntry, darkMode } = useApp();
+  const { profile, todayEntries, todayTotal, todayGoalPercent, addWaterEntry, darkMode, conquistas } = useApp();
+  const { verificarConquistas } = useWater();
   const C = getColors(darkMode);
+
+  // Achievement Animation Logic
+  const [showAchievement, setShowAchievement] = useState<any>(null);
+  const animValue = useRef(new Animated.Value(-150)).current;
+  const prevCount = useRef(conquistas?.length || 0);
+
+  useEffect(() => {
+    if (conquistas && conquistas.length > prevCount.current) {
+      const newId = conquistas[conquistas.length - 1];
+      const found = CONQUISTAS_DATA.find(c => c.id === newId);
+      if (found) {
+        setShowAchievement(found);
+        Animated.sequence([
+          Animated.spring(animValue, { toValue: 60, useNativeDriver: true, tension: 50, friction: 7 }),
+          Animated.delay(3500),
+          Animated.timing(animValue, { toValue: -150, duration: 400, useNativeDriver: true })
+        ]).start(() => setShowAchievement(null));
+      }
+    }
+    prevCount.current = conquistas?.length || 0;
+  }, [conquistas]);
 
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedDrink, setSelectedDrink] = useState<DrinkType>('water');
@@ -47,6 +71,20 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: C.bg }]}>
+      {/* Achievement Popup */}
+      {showAchievement && (
+        <Animated.View style={[
+          styles.achievementPopup, 
+          { backgroundColor: '#1a2a3a', borderColor: '#2196F3', transform: [{ translateY: animValue }] }
+        ]}>
+          <Text style={styles.popupIcon}>{showAchievement.icon}</Text>
+          <View>
+            <Text style={styles.popupTitle}>CONQUISTA DESBLOQUEADA!</Text>
+            <Text style={styles.popupName}>{showAchievement.nome}</Text>
+          </View>
+        </Animated.View>
+      )}
+
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
 
         {/* Header */}
@@ -116,13 +154,7 @@ export default function HomeScreen() {
           </View>
         )}
 
-        {/* Next reminder */}
-        <View style={[styles.nextReminder, { backgroundColor: C.bgOverlay, borderColor: C.primary + '40' }]}>
-          <Text style={{ fontSize: 18 }}>⏰</Text>
-          <Text style={[styles.nextReminderText, { color: C.textSecondary }]}>
-            próximo lembrete: <Text style={{ color: C.primary, fontWeight: '700' }}>{nextReminder}</Text>
-          </Text>
-        </View>
+        {/* The next reminder section is now inside the modal as per user request */}
 
         {/* Add button */}
         <TouchableOpacity
@@ -141,6 +173,18 @@ export default function HomeScreen() {
           <Pressable style={[styles.modalSheet, { backgroundColor: C.bgCard }]} onPress={() => {}}>
             <View style={[styles.modalHandle, { backgroundColor: C.border }]} />
             <Text style={[styles.modalTitle, { color: C.textPrimary }]}>Registrar bebida</Text>
+
+            {/* Next reminder shown inside modal */}
+            <View style={[styles.nextReminder, { 
+              backgroundColor: darkMode ? C.bgOverlay : C.primaryLight, 
+              borderColor: C.primary + '40',
+              marginBottom: SPACE.lg 
+            }]}>
+              <Text style={{ fontSize: 18 }}>⏰</Text>
+              <Text style={[styles.nextReminderText, { color: C.textPrimary }]}>
+                Próximo lembrete: <Text style={{ color: darkMode ? C.primary : '#000000', fontWeight: '900' }}>{nextReminder}</Text>
+              </Text>
+            </View>
 
             {/* Drink type selector */}
             <View style={styles.drinkRow}>
@@ -254,4 +298,27 @@ const styles = StyleSheet.create({
   amountBtnText: { fontSize: FONT.base, fontWeight: '600' },
   cancelBtn: { borderWidth: 1, borderRadius: RADIUS.full, padding: 14, alignItems: 'center' },
   cancelBtnText: { fontSize: FONT.base, fontWeight: '600' },
+
+  // Achievement Popup Styles
+  achievementPopup: {
+    position: 'absolute',
+    top: 0,
+    left: 20,
+    right: 20,
+    height: 80,
+    borderRadius: RADIUS.lg,
+    borderWidth: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    zIndex: 9999,
+    gap: 15,
+    shadowColor: '#2196F3',
+    shadowOpacity: 0.4,
+    shadowRadius: 15,
+    elevation: 10,
+  },
+  popupIcon: { fontSize: 32 },
+  popupTitle: { color: '#2196F3', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  popupName: { color: '#fff', fontSize: 16, fontWeight: '700' },
 });

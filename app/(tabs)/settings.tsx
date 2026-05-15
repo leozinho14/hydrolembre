@@ -7,6 +7,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp, UserProfile } from '@/contexts/AppContext';
 import { getColors, FONT, SPACE, RADIUS } from '@/constants/theme';
+import { useWater } from '@/hooks/useWater';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const GOAL_OPTIONS = [1500, 2000, 2500, 3000, 3500];
 const INTERVAL_OPTIONS = [1, 2, 3, 4];
@@ -66,6 +68,35 @@ export default function SettingsScreen() {
   const [weightModal, setWeightModal] = useState(false);
   const [editWeight, setEditWeight] = useState(profile.weight.toString());
 
+  // Goal Calculator logic
+  const { definirMeta } = useWater();
+  const [calcWeight, setCalcWeight] = useState('');
+  const [activity, setActivity] = useState('Moderado');
+
+  React.useEffect(() => {
+    const loadCalcData = async () => {
+      try {
+        const savedWeight = await AsyncStorage.getItem('@hydro:peso');
+        const savedActivity = await AsyncStorage.getItem('@hydro:atividade');
+        if (savedWeight) setCalcWeight(savedWeight);
+        if (savedActivity) setActivity(savedActivity);
+      } catch (e) {
+        console.warn('Error loading calc data', e);
+      }
+    };
+    loadCalcData();
+  }, []);
+
+  const calculateGoal = () => {
+    const w = parseFloat(calcWeight);
+    if (isNaN(w) || w <= 0) return 0;
+    const factor = activity === 'Sedentário' ? 30 : activity === 'Moderado' ? 35 : 40;
+    return Math.round(w * factor);
+  };
+
+  const goalResult = calculateGoal();
+  const cupsCount = Math.ceil(goalResult / 250);
+
   function saveProfile() {
     if (!editName.trim()) { Alert.alert('Nome inválido', 'Digite um nome.'); return; }
     setProfile({ ...profile, name: editName.trim(), email: editEmail.trim() });
@@ -100,6 +131,70 @@ export default function SettingsScreen() {
             onPress={() => setWeightModal(true)} />
           <RowItem icon="🎯" label="Meta diária" value={`${(profile.dailyGoal / 1000).toFixed(1)} L`} C={C}
             onPress={() => setGoalModal(true)} />
+        </SectionCard>
+
+        {/* Calculadora de Meta Automática */}
+        <SectionCard title="CALCULAR MINHA META" C={C}>
+          <View style={styles.calcContainer}>
+            <Text style={[styles.fieldLabel, { color: C.textSecondary }]}>Seu peso (kg)</Text>
+            <TextInput
+              value={calcWeight}
+              onChangeText={(txt) => {
+                setCalcWeight(txt);
+                AsyncStorage.setItem('@hydro:peso', txt);
+              }}
+              style={styles.calcInput}
+              keyboardType="numeric"
+              placeholder="Ex: 62"
+              placeholderTextColor="#555"
+            />
+
+            <Text style={[styles.fieldLabel, { color: C.textSecondary, marginTop: SPACE.md }]}>Nível de atividade</Text>
+            <View style={styles.activityRow}>
+              {['Sedentário', 'Moderado', 'Intenso'].map((level) => (
+                <TouchableOpacity
+                  key={level}
+                  onPress={() => {
+                    setActivity(level);
+                    AsyncStorage.setItem('@hydro:atividade', level);
+                  }}
+                  style={[
+                    styles.activityBtn,
+                    activity === level ? styles.activityBtnActive : styles.activityBtnInactive
+                  ]}
+                >
+                  <Text style={[styles.activityBtnText, { color: activity === level ? '#2196F3' : '#d4d4d4' }]}>
+                    {level}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {goalResult > 0 && (
+              <View style={styles.resultCard}>
+                <Text style={styles.resultTitle}>SUA META DIÁRIA</Text>
+                <Text style={styles.resultValue}>{(goalResult / 1000).toFixed(1)} L</Text>
+                <Text style={styles.resultCups}>{cupsCount} copos de 250ml</Text>
+                <Text style={styles.formulaText}>
+                  {calcWeight}kg × {activity === 'Sedentário' ? '30' : activity === 'Moderado' ? '35' : '40'}ml = {goalResult}ml
+                </Text>
+              </View>
+            )}
+
+            <TouchableOpacity
+              style={styles.applyBtn}
+              onPress={() => {
+                if (goalResult > 0) {
+                  definirMeta(goalResult);
+                  Alert.alert('Sucesso', 'Meta diária atualizada!');
+                } else {
+                  Alert.alert('Erro', 'Insira seu peso primeiro.');
+                }
+              }}
+            >
+              <Text style={styles.applyBtnText}>Aplicar esta meta</Text>
+            </TouchableOpacity>
+          </View>
         </SectionCard>
 
         {/* Reminders */}
@@ -353,4 +448,54 @@ const styles = StyleSheet.create({
   optionIcon: { fontSize: 20 },
   optionText: { flex: 1, fontSize: FONT.base, fontWeight: '600' },
   weightInputRow: { flexDirection: 'row', alignItems: 'center', marginBottom: SPACE.md },
+
+  // Calc section
+  calcContainer: { padding: SPACE.md },
+  calcInput: {
+    backgroundColor: '#2d2d2d',
+    borderColor: '#333',
+    borderWidth: 1,
+    borderRadius: RADIUS.md,
+    padding: 12,
+    color: '#d4d4d4',
+    fontSize: FONT.base,
+  },
+  activityRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  activityBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  activityBtnActive: {
+    backgroundColor: '#1a2a3a',
+    borderColor: '#2196F3',
+  },
+  activityBtnInactive: {
+    backgroundColor: '#2d2d2d',
+    borderColor: '#333',
+  },
+  activityBtnText: { fontSize: FONT.xs, fontWeight: '600' },
+  resultCard: {
+    backgroundColor: '#1a2a3a',
+    borderColor: '#2196F3',
+    borderWidth: 1,
+    borderRadius: RADIUS.lg,
+    padding: SPACE.md,
+    marginTop: SPACE.lg,
+    alignItems: 'center',
+  },
+  resultTitle: { color: '#2196F3', fontSize: FONT.xs, fontWeight: '700', marginBottom: 4 },
+  resultValue: { color: '#2196F3', fontSize: 32, fontWeight: '900' },
+  resultCups: { color: '#858585', fontSize: FONT.sm, marginTop: 4 },
+  formulaText: { color: '#555', fontSize: 10, marginTop: 8 },
+  applyBtn: {
+    backgroundColor: '#2196F3',
+    borderRadius: 8,
+    padding: 14,
+    alignItems: 'center',
+    marginTop: SPACE.md,
+  },
+  applyBtnText: { color: '#fff', fontSize: FONT.base, fontWeight: '700' },
 });

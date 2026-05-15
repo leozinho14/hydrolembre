@@ -1,12 +1,15 @@
-import React, { useEffect, useState, useRef } from 'react';
-import {
-  View, Text, StyleSheet, TouchableOpacity, Dimensions,
-  Animated, StatusBar,
-} from 'react-native';
-import { router } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
+import { FONT, getColors, RADIUS, SPACE } from '@/constants/theme';
 import { useApp } from '@/contexts/AppContext';
-import { getColors, FONT, SPACE, RADIUS } from '@/constants/theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Animated, StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
+} from 'react-native';
 
 export default function WelcomeScreen() {
   const { darkMode } = useApp();

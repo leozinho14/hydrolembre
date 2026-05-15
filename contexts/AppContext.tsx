@@ -1,8 +1,7 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
-import { Platform } from 'react-native';
+import * as Notifications from 'expo-notifications';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 export interface WaterEntry {
@@ -87,6 +86,10 @@ interface AppContextType {
   todayEntries: WaterEntry[];
   history: DayHistory[];
   reminders: Reminder[];
+  conquistas: string[];
+  setConquistas: (c: string[]) => void;
+  streak: number;
+  setStreak: (s: number) => void;
   darkMode: boolean;
   toggleDarkMode: () => void;
   addWaterEntry: (type: WaterEntry['type'], amount: number) => void;
@@ -113,6 +116,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [todayEntries, setTodayEntries] = useState<WaterEntry[]>([]);
   const [history, setHistory] = useState<DayHistory[]>([]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [conquistas, setConquistas] = useState<string[]>([]);
+  const [streak, setStreak] = useState<number>(0);
   const [hasPermission, setHasPermission] = useState(false);
 
   const darkMode = profile.theme === 'dark';
@@ -121,16 +126,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
-        const [profileRaw, entriesRaw, historyRaw, remindersRaw] = await Promise.all([
+        const [profileRaw, entriesRaw, historyRaw, remindersRaw, conquistasRaw, streakRaw] = await Promise.all([
           AsyncStorage.getItem('profile'),
           AsyncStorage.getItem('todayEntries'),
           AsyncStorage.getItem('history'),
           AsyncStorage.getItem('reminders'),
+          AsyncStorage.getItem('@hydro:conquistas'),
+          AsyncStorage.getItem('@hydro:streak'),
         ]);
         if (profileRaw) setProfileState(JSON.parse(profileRaw));
         if (entriesRaw) setTodayEntries(JSON.parse(entriesRaw));
         if (historyRaw) setHistory(JSON.parse(historyRaw));
         if (remindersRaw) setReminders(JSON.parse(remindersRaw));
+        if (conquistasRaw) setConquistas(JSON.parse(conquistasRaw));
+        if (streakRaw) setStreak(parseInt(streakRaw, 10) || 0);
       } catch (e) {
         console.warn('Load error', e);
       }
@@ -144,6 +153,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { AsyncStorage.setItem('todayEntries', JSON.stringify(todayEntries)); }, [todayEntries]);
   useEffect(() => { AsyncStorage.setItem('history', JSON.stringify(history)); }, [history]);
   useEffect(() => { AsyncStorage.setItem('reminders', JSON.stringify(reminders)); }, [reminders]);
+  useEffect(() => { AsyncStorage.setItem('@hydro:conquistas', JSON.stringify(conquistas)); }, [conquistas]);
+  useEffect(() => { AsyncStorage.setItem('@hydro:streak', streak.toString()); }, [streak]);
 
   const setProfile = useCallback((p: UserProfile) => setProfileState(p), []);
 
@@ -182,7 +193,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const removeReminder = useCallback(async (id: string) => {
     setReminders(prev => {
       const r = prev.find(x => x.id === id);
-      if (r?.notificationId) Notifications.cancelScheduledNotificationAsync(r.notificationId).catch(() => {});
+      if (r?.notificationId) Notifications.cancelScheduledNotificationAsync(r.notificationId).catch(() => { });
       return prev.filter(x => x.id !== id);
     });
   }, []);
@@ -191,7 +202,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setReminders(prev => prev.map(r => {
       if (r.id !== id) return r;
       if (r.enabled && r.notificationId) {
-        Notifications.cancelScheduledNotificationAsync(r.notificationId).catch(() => {});
+        Notifications.cancelScheduledNotificationAsync(r.notificationId).catch(() => { });
         return { ...r, enabled: false, notificationId: undefined };
       } else {
         scheduleReminderNotification(r.time).then(notifId => {
@@ -206,6 +217,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     <AppContext.Provider value={{
       profile, setProfile,
       todayEntries, history, reminders,
+      conquistas, setConquistas,
+      streak, setStreak,
       darkMode, toggleDarkMode,
       addWaterEntry, removeWaterEntry,
       addReminder, removeReminder, toggleReminder,
