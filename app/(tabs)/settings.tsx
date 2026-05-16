@@ -5,10 +5,13 @@ import {
   KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { useApp, UserProfile } from '@/contexts/AppContext';
 import { getColors, FONT, SPACE, RADIUS } from '@/constants/theme';
 import { useWater } from '@/hooks/useWater';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as ImagePicker from 'expo-image-picker';
+import { Image } from 'expo-image';
 
 const GOAL_OPTIONS = [1500, 2000, 2500, 3000, 3500];
 const INTERVAL_OPTIONS = [1, 2, 3, 4];
@@ -50,8 +53,9 @@ function SectionCard({ title, children, C }: { title: string; children: React.Re
 }
 
 export default function SettingsScreen() {
-  const { profile, setProfile, darkMode, toggleDarkMode } = useApp();
+  const { profile, setProfile, darkMode, toggleDarkMode, clearAllData } = useApp();
   const C = getColors(darkMode);
+  const router = useRouter();
 
   // Edit profile modal
   const [editModal, setEditModal] = useState(false);
@@ -103,6 +107,25 @@ export default function SettingsScreen() {
     setEditModal(false);
   }
 
+  const pickImage = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permissão necessária', 'Precisamos de permissão para acessar sua galeria.');
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.8,
+    });
+
+    if (!result.canceled) {
+      setProfile({ ...profile, avatar: result.assets[0].uri });
+    }
+  };
+
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: C.bg }]}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -112,17 +135,29 @@ export default function SettingsScreen() {
         {/* Profile card */}
         <TouchableOpacity
           style={[styles.profileCard, { backgroundColor: C.primary }]}
-          onPress={() => { setEditName(profile.name); setEditEmail(profile.email); setEditModal(true); }}
+          onPress={pickImage}
           activeOpacity={0.85}
         >
           <View style={styles.profileAvatar}>
-            <Text style={styles.profileAvatarText}>{profile.name[0].toUpperCase()}</Text>
+            {profile.avatar ? (
+              <Image source={{ uri: profile.avatar }} style={styles.avatarImage} />
+            ) : (
+              <Text style={styles.profileAvatarText}>{profile.name[0].toUpperCase()}</Text>
+            )}
+            <View style={styles.cameraIcon}>
+              <Text style={{ fontSize: 12 }}>📸</Text>
+            </View>
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.profileName}>{profile.name}</Text>
             <Text style={styles.profileEmail}>{profile.email}</Text>
           </View>
-          <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 20 }}>✏️</Text>
+          <TouchableOpacity 
+            onPress={() => { setEditName(profile.name); setEditEmail(profile.email); setEditModal(true); }}
+            style={{ padding: 8 }}
+          >
+            <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 20 }}>✏️</Text>
+          </TouchableOpacity>
         </TouchableOpacity>
 
         {/* Profile & Meta */}
@@ -239,6 +274,12 @@ export default function SettingsScreen() {
           <RowItem icon="💧" label="HydroLembre" value="v1.0.0" C={C} />
           <RowItem icon="📧" label="Suporte" value="suporte@hydrolembre.com" C={C} />
           <RowItem icon="⭐" label="Avaliar app" C={C} onPress={() => Alert.alert('Obrigado!', 'Sua avaliação nos ajuda muito 💙')} />
+          <RowItem 
+            icon="📖" 
+            label="Ver tutorial novamente" 
+            C={C} 
+            onPress={() => router.push('/tutorial' as any)} 
+          />
         </SectionCard>
 
         {/* Danger zone */}
@@ -247,7 +288,14 @@ export default function SettingsScreen() {
           onPress={() =>
             Alert.alert('Limpar dados', 'Isso apagará todo o histórico. Tem certeza?', [
               { text: 'Cancelar', style: 'cancel' },
-              { text: 'Limpar', style: 'destructive', onPress: () => {} },
+              { 
+                text: 'Limpar', 
+                style: 'destructive', 
+                onPress: async () => {
+                  await clearAllData();
+                  Alert.alert('Sucesso', 'Todos os dados foram apagados.');
+                } 
+              },
             ])
           }
         >
@@ -408,6 +456,21 @@ const styles = StyleSheet.create({
     width: 52, height: 52, borderRadius: 26,
     backgroundColor: 'rgba(255,255,255,0.3)',
     alignItems: 'center', justifyContent: 'center',
+    position: 'relative',
+  },
+  avatarImage: { width: 52, height: 52, borderRadius: 26 },
+  cameraIcon: {
+    position: 'absolute',
+    bottom: -2,
+    right: -2,
+    backgroundColor: '#fff',
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#eee',
   },
   profileAvatarText: { color: '#fff', fontSize: FONT.xl, fontWeight: '900' },
   profileName: { color: '#fff', fontSize: FONT.md, fontWeight: '800' },

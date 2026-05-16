@@ -1,7 +1,8 @@
 import { FONT, getColors, RADIUS, SPACE } from '@/constants/theme';
 import { useApp } from '@/contexts/AppContext';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated, StatusBar,
@@ -12,6 +13,7 @@ import {
 } from 'react-native';
 
 export default function WelcomeScreen() {
+  const router = useRouter();
   const { darkMode } = useApp();
   const C = getColors(darkMode);
 
@@ -73,6 +75,19 @@ export default function WelcomeScreen() {
   const rippleScale = ripple.interpolate({ inputRange: [0, 1], outputRange: [1, 2.5] });
   const rippleOpacity = ripple.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0.4, 0.1, 0] });
 
+  const handleStart = async () => {
+    try {
+      const seen = await AsyncStorage.getItem('@hydro:tutorial_visto');
+      if (seen === 'true') {
+        router.replace('/(tabs)' as any);
+      } else {
+        router.replace('/tutorial' as any);
+      }
+    } catch (e) {
+      router.replace('/tutorial' as any);
+    }
+  };
+
   return (
     <LinearGradient
       colors={darkMode ? ['#0A1A28', '#0D2B45', '#0A1A28'] : ['#E8F7FF', '#BDEAFF', '#E8F7FF']}
@@ -115,7 +130,7 @@ export default function WelcomeScreen() {
       <Animated.View style={[styles.btns, { opacity: btnOpacity }]}>
         <TouchableOpacity
           style={[styles.btnPrimary, { backgroundColor: C.primary }]}
-          onPress={() => router.replace('/(tabs)')}
+          onPress={handleStart}
           activeOpacity={0.85}
         >
           <Text style={styles.btnPrimaryText}>Começar agora</Text>

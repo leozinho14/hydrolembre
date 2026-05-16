@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Modal, FlatList, Pressable, Animated,
+  Modal, Pressable, Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Image } from 'expo-image';
 import { useApp } from '@/contexts/AppContext';
 import { useWater } from '@/hooks/useWater';
 import { getColors, FONT, SPACE, RADIUS, DRINK_CONFIG, AMOUNTS } from '@/constants/theme';
@@ -11,6 +12,10 @@ import { CONQUISTAS_DATA } from '@/constants/conquistas';
 
 const DAYS_PT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const MONTHS_PT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const WEEK_LETTERS = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D']; // D S T Q Q S S usually, but user asked S T Q Q S S D starting Monday?
+// Wait, the user said "S T Q Q S S D". Portuguese week usually starts on Sunday (D S T Q Q S S) or Monday (S T Q Q S S D).
+// If index 0 = domingo in diasSemana, then the order S T Q Q S S D matches Monday start (1-6, 0).
+// Let's stick to the user's order: S T Q Q S S D.
 
 function getGreeting() {
   const h = new Date().getHours();
@@ -28,7 +33,7 @@ type DrinkType = 'water' | 'coffee' | 'tea' | 'juice';
 
 export default function HomeScreen() {
   const { profile, todayEntries, todayTotal, todayGoalPercent, addWaterEntry, darkMode, conquistas } = useApp();
-  const { verificarConquistas } = useWater();
+  const { streak, recordeStreak, diasSemana } = useWater();
   const C = getColors(darkMode);
 
   // Achievement Animation Logic
@@ -55,10 +60,8 @@ export default function HomeScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedDrink, setSelectedDrink] = useState<DrinkType>('water');
 
-  const goalL = (profile.dailyGoal / 1000).toFixed(1);
-  const totalL = (todayTotal / 1000).toFixed(1);
-  const cupsTotal = 10;
-  const cupsFilled = Math.round(todayGoalPercent * cupsTotal);
+  const goalL = (profile.dailyGoal / 1000).toFixed(1).replace('.', ',');
+  const totalL = (todayTotal / 1000).toFixed(1).replace('.', ',');
   const percent = Math.round(todayGoalPercent * 100);
 
   // Next reminder mock
@@ -68,6 +71,13 @@ export default function HomeScreen() {
     addWaterEntry(selectedDrink, amount);
     setModalVisible(false);
   }
+
+  const todayIndex = new Date().getDay(); // 0 = Dom, 1 = Seg...
+  // Map index for "S T Q Q S S D" display (assuming S=Seg, T=Ter, Q=Qua, Q=Qui, S=Sex, S=Sab, D=Dom)
+  // Index: 0=Seg, 1=Ter, 2=Qua, 3=Qui, 4=Sex, 5=Sab, 6=Dom
+  // Map todayIndex (0-6) to this:
+  // (todayIndex + 6) % 7 -> if todayIndex=1 (Seg), result=0. if todayIndex=0 (Dom), result=6.
+  const displayIndex = (todayIndex + 6) % 7;
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: C.bg }]}>
@@ -90,50 +100,76 @@ export default function HomeScreen() {
         {/* Header */}
         <View style={styles.header}>
           <View>
-            <Text style={[styles.greeting, { color: C.textSecondary }]}>
-              {getGreeting()}, {profile.name} 🌟
-            </Text>
+            <Text style={[styles.title, { color: C.textPrimary }]}>Início</Text>
             <Text style={[styles.dateText, { color: C.textMuted }]}>{formatDate()}</Text>
           </View>
-          <View style={[styles.avatar, { backgroundColor: C.primary }]}>
-            <Text style={styles.avatarText}>{profile.name[0].toUpperCase()}</Text>
+          <View style={styles.avatar}>
+            {profile.avatar ? (
+              <Image source={{ uri: profile.avatar }} style={styles.avatarImage} />
+            ) : (
+              <View style={[styles.avatarCircle, { backgroundColor: C.primary }]}>
+                <Text style={styles.avatarText}>{profile.name[0].toUpperCase()}</Text>
+              </View>
+            )}
           </View>
         </View>
 
-        {/* Consumption Card */}
-        <View style={[styles.card, { backgroundColor: C.primary, shadowColor: C.primary }]}>
-          <Text style={styles.cardLabel}>CONSUMO DE HOJE</Text>
-          <Text style={styles.cardBig}>{totalL} L</Text>
-          <Text style={styles.cardMeta}>meta: {goalL}L</Text>
-
-          {/* Progress bar */}
-          <View style={styles.barBg}>
-            <View style={[styles.barFill, { width: `${percent}%` }]} />
-          </View>
-
-          <View style={styles.cardBadge}>
-            <Text style={styles.cardBadgeText}>✅ {percent}% concluído</Text>
+        {/* 1. Streak Banner */}
+        <View style={styles.streakBanner}>
+          <Text style={styles.streakEmoji}>🔥</Text>
+          <View style={styles.streakInfo}>
+            <Text style={styles.streakNumber}>{streak}</Text>
+            <Text style={styles.streakLabel}>dias consecutivos</Text>
+            <Text style={styles.streakRecord}>recorde pessoal: {recordeStreak} dias</Text>
           </View>
         </View>
 
-        {/* Cups tracker */}
-        <View style={[styles.section, { backgroundColor: C.bgCard, borderColor: C.border }]}>
-          <Text style={[styles.sectionTitle, { color: C.textSecondary }]}>
-            Copos registrados ({cupsFilled} de {cupsTotal})
-          </Text>
-          <View style={styles.cupsRow}>
-            {Array.from({ length: cupsTotal }).map((_, i) => (
-              <TouchableOpacity
-                key={i}
-                onPress={() => setModalVisible(true)}
-                style={[styles.cup, {
-                  backgroundColor: i < cupsFilled ? C.primary : C.primaryLight,
-                  borderColor: i < cupsFilled ? C.primaryDark : C.border,
-                }]}
-              >
-                <Text style={{ fontSize: 14 }}>💧</Text>
-              </TouchableOpacity>
-            ))}
+        {/* 2. Weekly Circles */}
+        <View style={styles.weekContainer}>
+          {WEEK_LETTERS.map((letter, i) => {
+            // Index in diasSemana: 1=Seg, 2=Ter, 3=Qua, 4=Qui, 5=Sex, 6=Sab, 0=Dom
+            const diasSemanaIndex = i === 6 ? 0 : i + 1;
+            const isCompleted = diasSemana[diasSemanaIndex];
+            const isToday = i === displayIndex;
+
+            let circleStyle = styles.circleMissed;
+            let textStyle = styles.circleTextMissed;
+            let labelStyle = styles.dayLabel;
+
+            if (isToday) {
+              circleStyle = styles.circleToday;
+              textStyle = styles.circleTextToday;
+              labelStyle = styles.dayLabelToday;
+            } else if (isCompleted) {
+              circleStyle = styles.circleCompleted;
+              textStyle = styles.circleTextCompleted;
+            }
+
+            return (
+              <View key={i} style={styles.dayColumn}>
+                <View style={[styles.circle, circleStyle]}>
+                  <Text style={[styles.circleText, textStyle]}>{letter}</Text>
+                </View>
+                <Text style={[styles.dayLabel, labelStyle]}>
+                  {isToday ? 'hj' : letter.toLowerCase()}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+
+        {/* 3. Progress Card */}
+        <View style={styles.progressCard}>
+          <View style={styles.progressHeader}>
+            <Text style={styles.progressTitle}>Consumo de hoje</Text>
+            <Text style={styles.progressPercent}>{percent}%</Text>
+          </View>
+          <View style={styles.progressBarBg}>
+            <View style={[styles.progressBarFill, { width: `${percent}%` }]} />
+          </View>
+          <View style={styles.progressFooter}>
+            <Text style={styles.progressStats}>{totalL} L bebidos</Text>
+            <Text style={styles.progressStats}>meta: {goalL} L</Text>
           </View>
         </View>
 
@@ -141,7 +177,7 @@ export default function HomeScreen() {
         {todayEntries.length > 0 && (
           <View style={[styles.section, { backgroundColor: C.bgCard, borderColor: C.border }]}>
             <Text style={[styles.sectionTitle, { color: C.textSecondary }]}>Últimas adições</Text>
-            {todayEntries.slice(0, 4).map(entry => {
+            {todayEntries.slice(0, 3).map(entry => {
               const cfg = DRINK_CONFIG[entry.type];
               return (
                 <View key={entry.id} style={[styles.entryRow, { borderColor: C.divider }]}>
@@ -154,8 +190,6 @@ export default function HomeScreen() {
           </View>
         )}
 
-        {/* The next reminder section is now inside the modal as per user request */}
-
         {/* Add button */}
         <TouchableOpacity
           style={[styles.addBtn, { backgroundColor: C.primary, shadowColor: C.primary }]}
@@ -164,6 +198,17 @@ export default function HomeScreen() {
         >
           <Text style={styles.addBtnText}>+ Registrar bebida</Text>
         </TouchableOpacity>
+
+        {/* 4. Alert Card */}
+        <View style={styles.alertCard}>
+          {todayGoalPercent >= 1 ? (
+            <Text style={styles.alertText}>🎉 Streak mantido hoje!</Text>
+          ) : (
+            <Text style={styles.alertText}>
+              💧 Beba mais {profile.dailyGoal - todayTotal}ml para manter o streak!
+            </Text>
+          )}
+        </View>
 
       </ScrollView>
 
@@ -236,48 +281,95 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   scroll: { padding: SPACE.md, paddingBottom: SPACE.xxl },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACE.md },
-  greeting: { fontSize: FONT.lg, fontWeight: '700' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACE.lg },
+  title: { fontSize: 28, fontWeight: '800' },
   dateText: { fontSize: FONT.sm, marginTop: 2 },
-  avatar: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  avatar: { width: 42, height: 42, borderRadius: 21, overflow: 'hidden' },
+  avatarCircle: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  avatarImage: { width: 42, height: 42 },
   avatarText: { color: '#fff', fontSize: FONT.md, fontWeight: '800' },
 
-  card: {
-    borderRadius: RADIUS.lg, padding: SPACE.lg, marginBottom: SPACE.md,
-    shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.3, shadowRadius: 12, elevation: 8,
+  // 1. Streak Banner
+  streakBanner: {
+    backgroundColor: '#1a3a1a',
+    borderColor: '#2a5a2a',
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: SPACE.md,
   },
-  cardLabel: { color: 'rgba(255,255,255,0.75)', fontSize: FONT.xs, fontWeight: '700', letterSpacing: 1.2, marginBottom: 4 },
-  cardBig: { color: '#fff', fontSize: FONT.xxxl, fontWeight: '900', letterSpacing: -1 },
-  cardMeta: { color: 'rgba(255,255,255,0.75)', fontSize: FONT.sm, marginBottom: SPACE.md },
-  barBg: { height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.3)', marginBottom: SPACE.sm },
-  barFill: { height: 8, borderRadius: 4, backgroundColor: '#fff' },
-  cardBadge: {
-    alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.2)',
-    paddingHorizontal: 12, paddingVertical: 4, borderRadius: RADIUS.full,
-  },
-  cardBadgeText: { color: '#fff', fontSize: FONT.sm, fontWeight: '600' },
+  streakEmoji: { fontSize: 32, marginRight: 12 },
+  streakInfo: { flex: 1 },
+  streakNumber: { color: '#4CAF50', fontSize: 32, fontWeight: 'bold', lineHeight: 34 },
+  streakLabel: { color: '#4CAF50', fontSize: 11, fontWeight: '600' },
+  streakRecord: { color: '#555', fontSize: 10, marginTop: 2 },
 
-  section: { borderRadius: RADIUS.md, padding: SPACE.md, marginBottom: SPACE.md, borderWidth: 1 },
+  // 2. Weekly Circles
+  weekContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: SPACE.xl,
+    paddingHorizontal: 4,
+  },
+  dayColumn: { alignItems: 'center' },
+  circle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  circleCompleted: { backgroundColor: '#4CAF50' },
+  circleToday: { backgroundColor: '#2196F3' },
+  circleMissed: { backgroundColor: '#2d2d2d', borderWidth: 1, borderColor: '#333' },
+  circleText: { fontSize: 12, fontWeight: 'bold' },
+  circleTextCompleted: { color: '#fff' },
+  circleTextToday: { color: '#fff' },
+  circleTextMissed: { color: '#555' },
+  dayLabel: { fontSize: 8, color: '#555', textTransform: 'lowercase' },
+  dayLabelToday: { color: '#2196F3', fontWeight: 'bold' },
+
+  // 3. Progress Card
+  progressCard: {
+    backgroundColor: 'transparent',
+    marginBottom: SPACE.xl,
+  },
+  progressHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  progressTitle: { color: '#d4d4d4', fontSize: 14, fontWeight: '500' },
+  progressPercent: { color: '#2196F3', fontSize: 14, fontWeight: 'bold' },
+  progressBarBg: { height: 4, backgroundColor: '#2d2d2d', borderRadius: 2, overflow: 'hidden', marginBottom: 8 },
+  progressBarFill: { height: '100%', backgroundColor: '#2196F3' },
+  progressFooter: { flexDirection: 'row', justifyContent: 'space-between' },
+  progressStats: { color: '#555', fontSize: 12 },
+
+  section: { borderRadius: RADIUS.md, padding: SPACE.md, marginBottom: SPACE.lg, borderWidth: 1 },
   sectionTitle: { fontSize: FONT.sm, fontWeight: '600', marginBottom: SPACE.sm },
-  cupsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  cup: { width: 42, height: 44, borderRadius: RADIUS.sm, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 },
-
-  entryRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderTopWidth: 1 },
+  entryRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderTopWidth: 1 },
   entryIcon: { fontSize: 20, marginRight: SPACE.sm },
   entryLabel: { flex: 1, fontSize: FONT.base, fontWeight: '500' },
   entryAmount: { fontSize: FONT.base, fontWeight: '700' },
 
-  nextReminder: {
-    flexDirection: 'row', alignItems: 'center', gap: SPACE.sm,
-    borderRadius: RADIUS.md, padding: SPACE.md, marginBottom: SPACE.md, borderWidth: 1,
-  },
-  nextReminderText: { fontSize: FONT.sm, fontWeight: '500' },
-
   addBtn: {
     borderRadius: RADIUS.full, padding: 16, alignItems: 'center',
+    marginBottom: SPACE.xl,
     shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.35, shadowRadius: 10, elevation: 6,
   },
   addBtnText: { color: '#fff', fontSize: FONT.md, fontWeight: '700' },
+
+  // 4. Alert Card
+  alertCard: {
+    backgroundColor: '#1a3a1a',
+    borderColor: '#2a5a2a',
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  alertText: { color: '#4CAF50', fontSize: 13, fontWeight: '600' },
 
   // Modal
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
@@ -321,4 +413,9 @@ const styles = StyleSheet.create({
   popupIcon: { fontSize: 32 },
   popupTitle: { color: '#2196F3', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   popupName: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  nextReminder: {
+    flexDirection: 'row', alignItems: 'center', gap: SPACE.sm,
+    borderRadius: RADIUS.md, padding: SPACE.md, marginBottom: SPACE.md, borderWidth: 1,
+  },
+  nextReminderText: { fontSize: FONT.sm, fontWeight: '500' },
 });

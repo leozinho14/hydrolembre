@@ -25,6 +25,7 @@ export interface UserProfile {
   dailyGoal: number; // ml
   reminderInterval: number; // hours
   theme: 'light' | 'dark' | 'system';
+  avatar?: string;
 }
 
 export interface DayHistory {
@@ -41,6 +42,7 @@ const DEFAULT_PROFILE: UserProfile = {
   dailyGoal: 2500,
   reminderInterval: 2,
   theme: 'light',
+  avatar: undefined,
 };
 
 // ─── Notification Setup ───────────────────────────────────────────────────────
@@ -100,6 +102,7 @@ interface AppContextType {
   todayTotal: number;
   todayGoalPercent: number;
   hasPermission: boolean;
+  clearAllData: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
@@ -213,6 +216,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const clearAllData = useCallback(async () => {
+    try {
+      const keys = [
+        'profile', 'todayEntries', 'history', 'reminders',
+        '@hydro:conquistas', '@hydro:streak', '@hydro:recorde',
+        '@hydro:dias_semana', '@hydro:ultima_meta', '@hydro:peso', '@hydro:atividade'
+      ];
+      await AsyncStorage.multiRemove(keys);
+      
+      // Reset state
+      setProfileState(DEFAULT_PROFILE);
+      setTodayEntries([]);
+      setHistory([]);
+      setReminders([]);
+      setConquistas([]);
+      setStreak(0);
+      
+      // Cancel all notifications
+      await Notifications.cancelAllScheduledNotificationsAsync();
+    } catch (e) {
+      console.error('Error clearing data', e);
+    }
+  }, []);
+
   return (
     <AppContext.Provider value={{
       profile, setProfile,
@@ -224,6 +251,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addReminder, removeReminder, toggleReminder,
       todayTotal, todayGoalPercent,
       hasPermission,
+      clearAllData,
     }}>
       {children}
     </AppContext.Provider>
