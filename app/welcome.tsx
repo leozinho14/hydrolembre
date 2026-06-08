@@ -1,18 +1,23 @@
 import { FONT, getColors, RADIUS, SPACE } from '@/constants/theme';
 import { useApp } from '@/contexts/AppContext';
+import { auth } from '@/utils/firebase';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Animated, StatusBar, StyleSheet, Text, TouchableOpacity,
-  View, TextInput, ActivityIndicator, Alert, KeyboardAvoidingView,
-  Platform, ScrollView,
+    ActivityIndicator, Alert,
+    Animated,
+    KeyboardAvoidingView,
+    Platform, ScrollView,
+    StatusBar, StyleSheet, Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from 'react-native';
-import { auth } from '@/utils/firebase';
 
 export default function WelcomeScreen() {
   const router = useRouter();
-  const { darkMode, profile, setProfile } = useApp();
+  const { darkMode, profile, setProfile, setIsNewUser } = useApp();
   const C = getColors(darkMode);
 
   // Animation values
@@ -29,10 +34,13 @@ export default function WelcomeScreen() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [weight, setWeight] = useState('');
+  const [activity, setActivity] = useState('Moderado');
   const [loading, setLoading] = useState(false);
   const [isFocusedName, setIsFocusedName] = useState(false);
   const [isFocusedEmail, setIsFocusedEmail] = useState(false);
   const [isFocusedPassword, setIsFocusedPassword] = useState(false);
+  const [isFocusedWeight, setIsFocusedWeight] = useState(false);
 
   const messages = [
     "Beba água, cuide-se.",
@@ -82,24 +90,45 @@ export default function WelcomeScreen() {
       Alert.alert('Atenção', 'Por favor, digite seu nome.');
       return;
     }
+    if (!isLogin) {
+      const parsedWeight = parseFloat(weight.replace(',', '.'));
+      if (isNaN(parsedWeight) || parsedWeight <= 0) {
+        Alert.alert('Atenção', 'Por favor, informe seu peso para calcular a meta diária.');
+        return;
+      }
+    }
 
     setLoading(true);
     try {
       if (isLogin) {
         await auth().signInWithEmailAndPassword(email.trim(), password);
-        const user = auth().currentUser;
-        if (user && user.displayName) {
-          setProfile({ ...profile, name: user.displayName, email: user.email || profile.email });
-        }
         router.replace('/(tabs)' as any);
       } else {
         await auth().createUserWithEmailAndPassword(email.trim(), password);
         const user = auth().currentUser;
         if (user) {
           await user.updateProfile({ displayName: name.trim() });
-          setProfile({ ...profile, name: name.trim(), email: email.trim() });
         }
-        router.replace('/(tabs)' as any);
+
+        const parsedWeight = parseFloat(weight.replace(',', '.'));
+        if (!isNaN(parsedWeight) && parsedWeight > 0) {
+          const factor = activity === 'Sedentário' ? 30 : activity === 'Moderado' ? 35 : 40;
+          const dailyGoal = Math.round(parsedWeight * factor);
+          setProfile({
+            ...profile,
+            name: name.trim(),
+            email: email.trim(),
+            weight: parsedWeight,
+            dailyGoal,
+          });
+          await Promise.all([
+            AsyncStorage.setItem('@hydro:peso', parsedWeight.toString()),
+            AsyncStorage.setItem('@hydro:atividade', activity),
+          ]);
+        }
+
+        setIsNewUser(true);
+        router.replace('/setup-profile' as any);
       }
     } catch (error: any) {
       let msg = 'Ocorreu um erro. Tente novamente.';
@@ -123,7 +152,16 @@ export default function WelcomeScreen() {
       await auth().signInWithGoogle();
       const user = auth().currentUser;
       if (user) {
-        setProfile({ ...profile, name: user.displayName || 'Usuário', email: user.email || '' });
+        const metadata = user.metadata;
+        if (metadata && metadata.creationTime && metadata.lastSignInTime) {
+          const creationTime = new Date(metadata.creationTime).getTime();
+          const lastSignInTime = new Date(metadata.lastSignInTime).getTime();
+          if (lastSignInTime - creationTime < 5000) {
+            setIsNewUser(true);
+            router.replace('/setup-profile' as any);
+            return;
+          }
+        }
       }
       router.replace('/(tabs)' as any);
     } catch (error: any) {
@@ -253,23 +291,66 @@ export default function WelcomeScreen() {
           {/* Card */}
           <View style={[styles.formCard, { backgroundColor: C.bgCard, borderColor: C.border }]}>
             {!isLogin && (
-              <View style={styles.inputGroup}>
-                <Text style={[styles.label, { color: C.textSecondary }]}>Nome</Text>
-                <TextInput
-                  style={[styles.input, {
-                    color: C.textPrimary,
-                    borderColor: isFocusedName ? C.primary : C.border,
-                    backgroundColor: darkMode ? '#0D1E2E' : '#F0F7FD',
-                  }]}
-                  placeholder="Como devemos te chamar?"
-                  placeholderTextColor={C.textMuted}
-                  autoCapitalize="words"
-                  value={name}
-                  onChangeText={setName}
-                  onFocus={() => setIsFocusedName(true)}
-                  onBlur={() => setIsFocusedName(false)}
-                />
-              </View>
+              <>
+                <View style={styles.inputGroup}>
+                  <Text style={[styles.label, { color: C.textSecondary }]}>Nome</Text>
+                  <TextInput
+                    style={[styles.input, {
+                      color: C.textPrimary,
+                      borderColor: isFocusedName ? C.primary : C.border,
+                      backgroundColor: darkMode ? '#0D1E2E' : '#F0F7FD',
+                    }]}
+                    placeholder="Como devemos te chamar?"
+                    placeholderTextColor={C.textMuted}
+                    autoCapitalize="words"
+                    value={name}
+                    onChangeText={setName}
+                    onFocus={() => setIsFocusedName(true)}
+                    onBlur={() => setIsFocusedName(false)}
+                  />
+                </View>
+
+                <View style={styles.inputGroup}>
+                  <Text style={[styles.label, { color: C.textSecondary }]}>Peso (kg)</Text>
+                  <TextInput
+                    style={[styles.input, {
+                      color: C.textPrimary,
+                      borderColor: isFocusedWeight ? C.primary : C.border,
+                      backgroundColor: darkMode ? '#0D1E2E' : '#F0F7FD',
+                    }]}
+                    placeholder="Ex: 62"
+                    placeholderTextColor={C.textMuted}
+                    keyboardType="numeric"
+                    value={weight}
+                    onChangeText={setWeight}
+                    onFocus={() => setIsFocusedWeight(true)}
+                    onBlur={() => setIsFocusedWeight(false)}
+                  />
+                </View>
+
+                <View style={styles.inputGroup}>
+                  <Text style={[styles.label, { color: C.textSecondary }]}>Nível de atividade</Text>
+                  <View style={styles.activityRow}>
+                    {['Sedentário', 'Moderado', 'Intenso'].map((level) => (
+                      <TouchableOpacity
+                        key={level}
+                        style={[
+                          styles.activityBtn,
+                          {
+                            backgroundColor: activity === level ? C.primary : C.bgCard,
+                            borderColor: activity === level ? C.primary : C.border,
+                          },
+                        ]}
+                        onPress={() => setActivity(level)}
+                      >
+                        <Text style={[styles.activityBtnText, { color: activity === level ? '#fff' : C.textSecondary }]}>
+                          {level}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              </>
             )}
 
             <View style={styles.inputGroup}>
@@ -418,4 +499,12 @@ const styles = StyleSheet.create({
   formFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: SPACE.xl, marginBottom: 20 },
   footerText: { fontSize: FONT.base },
   footerLink: { fontSize: FONT.base, fontWeight: '700' },
+  activityRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
+  activityBtn: {
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+    borderWidth: 1.5,
+    borderRadius: RADIUS.md,
+  },
+  activityBtnText: { fontSize: FONT.sm, fontWeight: '700' },
 });

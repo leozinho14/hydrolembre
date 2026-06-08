@@ -1,14 +1,12 @@
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, Dimensions, TouchableOpacity, Share } from 'react-native';
+import { Dimensions, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useWater } from '../../hooks/useWater';
-import { useApp } from '../../contexts/AppContext';
-import { getColors, SPACE, RADIUS, FONT } from '../../constants/theme';
 import { CONQUISTAS_DATA } from '../../constants/conquistas';
+import { FONT, getColors, RADIUS, SPACE } from '../../constants/theme';
+import { useApp } from '../../contexts/AppContext';
+import { useWater } from '../../hooks/useWater';
 
 const { width } = Dimensions.get('window');
-const BADGE_SIZE = (width - 64) / 3;
-
+const BADGE_SIZE = Math.min(140, Math.max(104, (width - 64) / 3));
 
 export default function ConquistasScreen() {
   const { conquistas, streak } = useWater();
@@ -149,10 +147,10 @@ const styles = StyleSheet.create({
   shareAllBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: RADIUS.full },
   shareAllBtnText: { color: '#fff', fontSize: FONT.xs, fontWeight: '700' },
   gridContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between' },
-  gridItem: { width: BADGE_SIZE, marginBottom: 12 },
+  gridItem: { width: '32%', maxWidth: BADGE_SIZE, minWidth: 104, marginBottom: 12 },
   badgeBase: {
     width: '100%',
-    height: BADGE_SIZE * 1.3,
+    minHeight: BADGE_SIZE * 1.15,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     alignItems: 'center',

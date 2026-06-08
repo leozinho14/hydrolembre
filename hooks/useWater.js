@@ -1,18 +1,19 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useApp } from '../contexts/AppContext';
-import { 
-  salvarConquistas, 
-  salvarStreak, 
-  salvarRecorde, 
-  carregarRecorde, 
-  salvarDiasSemana, 
-  carregarDiasSemana,
-  salvarUltimaDataMeta,
-  carregarUltimaDataMeta
+import {
+    carregarDiasSemana,
+    carregarRecorde,
+    carregarUltimaDataMeta,
+    salvarConquistas,
+    salvarDiasSemana,
+    salvarRecorde,
+    salvarStreak,
+    salvarUltimaDataMeta
 } from '../utils/storage';
 
 export const useWater = () => {
   const { 
+    userId,
     profile, setProfile, 
     conquistas, setConquistas, 
     streak, setStreak,
@@ -25,9 +26,15 @@ export const useWater = () => {
   // Carregar dados iniciais
   useEffect(() => {
     const loadStreakData = async () => {
-      const rec = await carregarRecorde();
-      const dias = await carregarDiasSemana();
-      const ultimaData = await carregarUltimaDataMeta();
+      if (!userId) {
+        setRecordeStreak(0);
+        setDiasSemana([false, false, false, false, false, false, false]);
+        return;
+      }
+
+      const rec = await carregarRecorde(userId);
+      const dias = await carregarDiasSemana(userId);
+      const ultimaData = await carregarUltimaDataMeta(userId);
       
       setRecordeStreak(rec);
       setDiasSemana(dias);
@@ -44,21 +51,22 @@ export const useWater = () => {
         if (diffDias > 1) {
           // Perdeu o streak
           setStreak(0);
-          salvarStreak(0);
-          // Opcionalmente resetar os dias da semana se for uma nova semana, 
-          // mas o requisito não pede isso explicitamente. 
-          // Geralmente diasSemana reseta no domingo ou após falha.
+          salvarStreak(userId, 0);
+          // Não reseta automaticamente os dias da semana, já que a lógica de semana
+          // pode depender do mesmo usuário atual.
         }
       }
     };
     loadStreakData();
-  }, []);
+  }, [userId]);
 
   const definirMeta = (meta) => {
     setProfile({ ...profile, dailyGoal: meta });
   };
 
   const verificarConquistas = () => {
+    if (!userId) return;
+
     const novas = [...conquistas];
     const check = (id) => novas.includes(id);
 
@@ -82,36 +90,36 @@ export const useWater = () => {
 
     if (novas.length > conquistas.length) {
       setConquistas(novas);
-      salvarConquistas(novas);
+      salvarConquistas(userId, novas);
     }
   };
 
   // Lógica de atualização de streak e dias da semana
   useEffect(() => {
     const checkGoalMet = async () => {
-      if (todayGoalPercent >= 1) {
-        const hoje = new Date();
-        const dataHojeStr = hoje.toISOString().split('T')[0];
-        const ultimaData = await carregarUltimaDataMeta();
+      if (!userId || todayGoalPercent < 1) return;
 
-        if (ultimaData !== dataHojeStr) {
-          // Bateu a meta hoje pela primeira vez
-          const novoStreak = streak + 1;
-          setStreak(novoStreak);
-          salvarStreak(novoStreak);
-          salvarUltimaDataMeta(dataHojeStr);
+      const hoje = new Date();
+      const dataHojeStr = hoje.toISOString().split('T')[0];
+      const ultimaData = await carregarUltimaDataMeta(userId);
 
-          if (novoStreak > recordeStreak) {
-            setRecordeStreak(novoStreak);
-            salvarRecorde(novoStreak);
-          }
+      if (ultimaData !== dataHojeStr) {
+        // Bateu a meta hoje pela primeira vez
+        const novoStreak = streak + 1;
+        setStreak(novoStreak);
+        salvarStreak(userId, novoStreak);
+        salvarUltimaDataMeta(userId, dataHojeStr);
 
-          const diaAtualSemana = hoje.getDay(); // 0 = Domingo
-          const novosDias = [...diasSemana];
-          novosDias[diaAtualSemana] = true;
-          setDiasSemana(novosDias);
-          salvarDiasSemana(novosDias);
+        if (novoStreak > recordeStreak) {
+          setRecordeStreak(novoStreak);
+          salvarRecorde(userId, novoStreak);
         }
+
+        const diaAtualSemana = hoje.getDay(); // 0 = Domingo
+        const novosDias = [...diasSemana];
+        novosDias[diaAtualSemana] = true;
+        setDiasSemana(novosDias);
+        salvarDiasSemana(userId, novosDias);
       }
     };
 
@@ -119,7 +127,7 @@ export const useWater = () => {
       verificarConquistas();
       checkGoalMet();
     }
-  }, [todayTotal, todayGoalPercent]);
+  }, [todayTotal, todayGoalPercent, userId, streak, recordeStreak, diasSemana, history, profile.dailyGoal, conquistas]);
 
   return { 
     definirMeta, 

@@ -1,26 +1,26 @@
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  TouchableOpacity,
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StatusBar
-} from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
-import { getColors, FONT, RADIUS, SPACE } from '@/constants/theme';
+import { FONT, getColors, RADIUS, SPACE } from '@/constants/theme';
 import { useApp } from '@/contexts/AppContext';
 import { auth } from '@/utils/firebase';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import {
+    ActivityIndicator,
+    Alert,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StatusBar,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View
+} from 'react-native';
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { darkMode, profile, setProfile } = useApp();
+  const { darkMode, setIsNewUser } = useApp();
   const C = getColors(darkMode);
 
   const [isLogin, setIsLogin] = useState(true);
@@ -48,16 +48,6 @@ export default function LoginScreen() {
     try {
       if (isLogin) {
         await auth().signInWithEmailAndPassword(email.trim(), password);
-        
-        // Sincroniza o nome do Firebase com o perfil do AppContext
-        const user = auth().currentUser;
-        if (user && user.displayName) {
-          setProfile({
-            ...profile,
-            name: user.displayName,
-            email: user.email || profile.email,
-          });
-        }
         router.replace('/(tabs)');
       } else {
         await auth().createUserWithEmailAndPassword(email.trim(), password);
@@ -68,15 +58,9 @@ export default function LoginScreen() {
           await user.updateProfile({ displayName: name.trim() });
         }
 
-        // Sincroniza no AppContext
-        setProfile({
-          ...profile,
-          name: name.trim(),
-          email: email.trim(),
-        });
-
-        Alert.alert('Sucesso', 'Conta criada com sucesso!');
-        router.replace('/(tabs)');
+        // Marca como novo usuário e redireciona para setup
+        setIsNewUser(true);
+        router.replace('/setup-profile');
       }
     } catch (error) {
       console.log('Erro de autenticação:', error);
@@ -115,12 +99,21 @@ export default function LoginScreen() {
       const user = auth().currentUser;
       
       if (user) {
-        // Sincroniza os dados obtidos do Google com o perfil local
-        setProfile({
-          ...profile,
-          name: user.displayName || 'Usuário',
-          email: user.email || '',
-        });
+        // Verifica se é novo usuário comparando creation time com last sign-in
+        // Se foram criados no mesmo tempo (ou muito próximos), é novo usuário
+        const metadata = user.metadata;
+        if (metadata && metadata.creationTime && metadata.lastSignInTime) {
+          const creationTime = new Date(metadata.creationTime).getTime();
+          const lastSignInTime = new Date(metadata.lastSignInTime).getTime();
+          const timeDiff = lastSignInTime - creationTime;
+          
+          // Se a diferença for menor que 5 segundos, considera novo usuário
+          if (timeDiff < 5000) {
+            setIsNewUser(true);
+            router.replace('/setup-profile');
+            return;
+          }
+        }
       }
       
       router.replace('/(tabs)');

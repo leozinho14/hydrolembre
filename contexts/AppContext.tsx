@@ -1,3 +1,4 @@
+import { auth } from '@/utils/firebase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
@@ -94,6 +95,11 @@ interface AppContextType {
   setStreak: (s: number) => void;
   darkMode: boolean;
   toggleDarkMode: () => void;
+  isNewUser: boolean;
+  setIsNewUser: (isNew: boolean) => void;
+  userId: string | null;
+  setUserId: (id: string | null) => void;
+  loadUserData: (uid: string) => Promise<void>;
   addWaterEntry: (type: WaterEntry['type'], amount: number) => void;
   removeWaterEntry: (id: string) => void;
   addReminder: (time: string) => Promise<void>;
@@ -122,27 +128,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [conquistas, setConquistas] = useState<string[]>([]);
   const [streak, setStreak] = useState<number>(0);
   const [hasPermission, setHasPermission] = useState(false);
+  const [isNewUser, setIsNewUserState] = useState<boolean>(false);
+  const [userId, setUserIdState] = useState<string | null>(null);
 
   const darkMode = profile.theme === 'dark';
 
-  // Load persisted data
+  // Gera chave de armazenamento específica do usuário
+  const getStorageKey = useCallback((baseKey: string): string => {
+    if (!userId) return baseKey;
+    return `${baseKey}__${userId}`;
+  }, [userId]);
+
+  // Load persisted data (initial load + permission)
   useEffect(() => {
     (async () => {
       try {
-        const [profileRaw, entriesRaw, historyRaw, remindersRaw, conquistasRaw, streakRaw] = await Promise.all([
-          AsyncStorage.getItem('profile'),
-          AsyncStorage.getItem('todayEntries'),
-          AsyncStorage.getItem('history'),
-          AsyncStorage.getItem('reminders'),
-          AsyncStorage.getItem('@hydro:conquistas'),
-          AsyncStorage.getItem('@hydro:streak'),
+        const [isNewUserRaw] = await Promise.all([
+          AsyncStorage.getItem('@hydro:isNewUser'),
         ]);
-        if (profileRaw) setProfileState(JSON.parse(profileRaw));
-        if (entriesRaw) setTodayEntries(JSON.parse(entriesRaw));
-        if (historyRaw) setHistory(JSON.parse(historyRaw));
-        if (remindersRaw) setReminders(JSON.parse(remindersRaw));
-        if (conquistasRaw) setConquistas(JSON.parse(conquistasRaw));
-        if (streakRaw) setStreak(parseInt(streakRaw, 10) || 0);
+        if (isNewUserRaw) setIsNewUserState(JSON.parse(isNewUserRaw));
       } catch (e) {
         console.warn('Load error', e);
       }
@@ -151,15 +155,118 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     })();
   }, []);
 
-  // Persist
-  useEffect(() => { AsyncStorage.setItem('profile', JSON.stringify(profile)); }, [profile]);
-  useEffect(() => { AsyncStorage.setItem('todayEntries', JSON.stringify(todayEntries)); }, [todayEntries]);
-  useEffect(() => { AsyncStorage.setItem('history', JSON.stringify(history)); }, [history]);
-  useEffect(() => { AsyncStorage.setItem('reminders', JSON.stringify(reminders)); }, [reminders]);
-  useEffect(() => { AsyncStorage.setItem('@hydro:conquistas', JSON.stringify(conquistas)); }, [conquistas]);
-  useEffect(() => { AsyncStorage.setItem('@hydro:streak', streak.toString()); }, [streak]);
+  // Load user-specific data when userId changes
+  useEffect(() => {
+    if (!userId) {
+      // Reset state when no user is logged in
+      setProfileState(DEFAULT_PROFILE);
+      setTodayEntries([]);
+      setHistory([]);
+      setReminders([]);
+      setConquistas([]);
+      setStreak(0);
+      return;
+    }
+
+    // Reset profile imediatamente ao mudar de usuário
+    setProfileState(DEFAULT_PROFILE);
+
+    (async () => {
+      try {
+        const [profileRaw, entriesRaw, historyRaw, remindersRaw, conquistasRaw, streakRaw] = await Promise.all([
+          AsyncStorage.getItem(`profile__${userId}`),
+          AsyncStorage.getItem(`todayEntries__${userId}`),
+          AsyncStorage.getItem(`history__${userId}`),
+          AsyncStorage.getItem(`reminders__${userId}`),
+          AsyncStorage.getItem(`@hydro:conquistas__${userId}`),
+          AsyncStorage.getItem(`@hydro:streak__${userId}`),
+        ]);
+        if (profileRaw) {
+          const loadedProfile = JSON.parse(profileRaw);
+          const user = auth().currentUser;
+          if (user) {
+            const shouldUpdateWithAuth =
+              loadedProfile.email === DEFAULT_PROFILE.email ||
+              loadedProfile.name === DEFAULT_PROFILE.name ||
+              !loadedProfile.email ||
+              !loadedProfile.name;
+            if (shouldUpdateWithAuth) {
+              const correctedProfile = {
+                ...loadedProfile,
+                name: user.displayName || loadedProfile.name || 'Usuário',
+                email: user.email || loadedProfile.email || '',
+              };
+              setProfileState(correctedProfile);
+              await AsyncStorage.setItem(`profile__${userId}`, JSON.stringify(correctedProfile));
+            } else {
+              setProfileState(loadedProfile);
+            }
+          } else {
+            setProfileState(loadedProfile);
+          }
+        } else {
+          // Novo usuário: sincroniza com dados do Firebase Auth
+          const user = auth().currentUser;
+          if (user) {
+            const initialProfile = {
+              name: user.displayName || 'Usuário',
+              email: user.email || '',
+              weight: 62,
+              dailyGoal: 2500,
+              reminderInterval: 2,
+              theme: 'light',
+              avatar: undefined,
+            };
+            setProfileState(initialProfile);
+            await AsyncStorage.setItem(`profile__${userId}`, JSON.stringify(initialProfile));
+          } else {
+            setProfileState(DEFAULT_PROFILE);
+          }
+        }
+        if (entriesRaw) setTodayEntries(JSON.parse(entriesRaw));
+        if (historyRaw) setHistory(JSON.parse(historyRaw));
+        if (remindersRaw) setReminders(JSON.parse(remindersRaw));
+        if (conquistasRaw) setConquistas(JSON.parse(conquistasRaw));
+        if (streakRaw) setStreak(parseInt(streakRaw, 10) || 0);
+      } catch (e) {
+        console.warn('Load user data error', e);
+      }
+    })();
+  }, [userId]);
+
+  // Persist data with user isolation
+  useEffect(() => {
+    if (!userId) return;
+    AsyncStorage.setItem(`profile__${userId}`, JSON.stringify(profile));
+  }, [profile, userId]);
+  useEffect(() => {
+    if (!userId) return;
+    AsyncStorage.setItem(`todayEntries__${userId}`, JSON.stringify(todayEntries));
+  }, [todayEntries, userId]);
+  useEffect(() => {
+    if (!userId) return;
+    AsyncStorage.setItem(`history__${userId}`, JSON.stringify(history));
+  }, [history, userId]);
+  useEffect(() => {
+    if (!userId) return;
+    AsyncStorage.setItem(`reminders__${userId}`, JSON.stringify(reminders));
+  }, [reminders, userId]);
+  useEffect(() => {
+    if (!userId) return;
+    AsyncStorage.setItem(`@hydro:conquistas__${userId}`, JSON.stringify(conquistas));
+  }, [conquistas, userId]);
+  useEffect(() => {
+    if (!userId) return;
+    AsyncStorage.setItem(`@hydro:streak__${userId}`, streak.toString());
+  }, [streak, userId]);
 
   const setProfile = useCallback((p: UserProfile) => setProfileState(p), []);
+  const setIsNewUser = useCallback((isNew: boolean) => setIsNewUserState(isNew), []);
+  const setUserId = useCallback((id: string | null) => setUserIdState(id), []);
+
+  const loadUserData = useCallback(async (uid: string) => {
+    setUserIdState(uid);
+  }, []);
 
   const toggleDarkMode = useCallback(() => {
     setProfileState(prev => ({ ...prev, theme: prev.theme === 'dark' ? 'light' : 'dark' }));
@@ -218,12 +325,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const clearAllData = useCallback(async () => {
     try {
-      const keys = [
-        'profile', 'todayEntries', 'history', 'reminders',
-        '@hydro:conquistas', '@hydro:streak', '@hydro:recorde',
-        '@hydro:dias_semana', '@hydro:ultima_meta', '@hydro:peso', '@hydro:atividade'
-      ];
-      await AsyncStorage.multiRemove(keys);
+      if (userId) {
+        // Remove apenas dados do usuário atual
+        const keys = [
+          `profile__${userId}`,
+          `todayEntries__${userId}`,
+          `history__${userId}`,
+          `reminders__${userId}`,
+          `@hydro:conquistas__${userId}`,
+          `@hydro:streak__${userId}`,
+          `@hydro:recorde__${userId}`,
+          `@hydro:dias_semana__${userId}`,
+          `@hydro:ultima_meta__${userId}`,
+          `@hydro:peso__${userId}`,
+          `@hydro:atividade__${userId}`,
+        ];
+        await AsyncStorage.multiRemove(keys);
+      }
       
       // Reset state
       setProfileState(DEFAULT_PROFILE);
@@ -238,7 +356,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch (e) {
       console.error('Error clearing data', e);
     }
-  }, []);
+  }, [userId]);
 
   return (
     <AppContext.Provider value={{
@@ -247,6 +365,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       conquistas, setConquistas,
       streak, setStreak,
       darkMode, toggleDarkMode,
+      isNewUser, setIsNewUser,
+      userId, setUserId, loadUserData,
       addWaterEntry, removeWaterEntry,
       addReminder, removeReminder, toggleReminder,
       todayTotal, todayGoalPercent,

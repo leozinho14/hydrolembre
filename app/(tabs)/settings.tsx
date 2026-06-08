@@ -1,18 +1,27 @@
+import { FONT, getColors, RADIUS, SPACE } from '@/constants/theme';
+import { useApp } from '@/contexts/AppContext';
+import { useWater } from '@/hooks/useWater';
+import { auth, uploadProfilePhoto } from '@/utils/firebase';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
+import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Switch, TextInput, Modal, Pressable, Alert,
-  KeyboardAvoidingView, Platform,
+    Alert,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Switch,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import { useApp, UserProfile } from '@/contexts/AppContext';
-import { getColors, FONT, SPACE, RADIUS } from '@/constants/theme';
-import { useWater } from '@/hooks/useWater';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as ImagePicker from 'expo-image-picker';
-import { Image } from 'expo-image';
-import { auth } from '@/utils/firebase';
 
 const GOAL_OPTIONS = [1500, 2000, 2500, 3000, 3500];
 const INTERVAL_OPTIONS = [1, 2, 3, 4];
@@ -160,7 +169,26 @@ export default function SettingsScreen() {
     });
 
     if (!result.canceled) {
-      setProfile({ ...profile, avatar: result.assets[0].uri });
+      const photoUri = result.assets[0].uri;
+      const user = auth().currentUser;
+
+      // Se é uma URI local, faz upload para Firebase
+      if (user && photoUri.startsWith('file://')) {
+        try {
+          const uploadedUrl = await uploadProfilePhoto(photoUri, user.uid);
+          if (uploadedUrl) {
+            setProfile({ ...profile, avatar: uploadedUrl });
+            return;
+          }
+        } catch (uploadError) {
+          console.error('Erro ao fazer upload de foto:', uploadError);
+          Alert.alert('Erro', 'Falha ao fazer upload da foto. Tente novamente.');
+          return;
+        }
+      }
+
+      // Se for uma URL válida (já do Firebase), apenas atualiza
+      setProfile({ ...profile, avatar: photoUri });
     }
   };
 
