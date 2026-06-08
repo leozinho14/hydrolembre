@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "884021039201",
+    "project_id": "hydrolembre",
+    "storage_bucket": "hydrolembre.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:884021039201:android:74201ce3905d053bb3da20",
+        "android_client_info": {
+          "package_name": "com.leo.hydrolembre"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCGixRAglf3UtHePM2CiVlmhjyoQCQ1DS4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

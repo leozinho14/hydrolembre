@@ -132,9 +132,9 @@ export default function HomeScreen() {
             const isCompleted = diasSemana[diasSemanaIndex];
             const isToday = i === displayIndex;
 
-            let circleStyle = styles.circleMissed;
-            let textStyle = styles.circleTextMissed;
-            let labelStyle = styles.dayLabel;
+            let circleStyle: any = styles.circleMissed;
+            let textStyle: any = styles.circleTextMissed;
+            let labelStyle: any = styles.dayLabel;
 
             if (isToday) {
               circleStyle = styles.circleToday;

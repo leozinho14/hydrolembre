@@ -12,6 +12,7 @@ import { useWater } from '@/hooks/useWater';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
+import { auth } from '@/utils/firebase';
 
 const GOAL_OPTIONS = [1500, 2000, 2500, 3000, 3500];
 const INTERVAL_OPTIONS = [1, 2, 3, 4];
@@ -106,6 +107,43 @@ export default function SettingsScreen() {
     setProfile({ ...profile, name: editName.trim(), email: editEmail.trim() });
     setEditModal(false);
   }
+
+  const handleLogout = async () => {
+    // No Web (React Native Web), o Alert.alert com botões não funciona.
+    // Usamos window.confirm diretamente no navegador.
+    if (Platform.OS === 'web') {
+      const confirmed = window.confirm('Tem certeza que deseja sair da conta?');
+      if (confirmed) {
+        try {
+          await auth().signOut();
+          // O guard de rota no _layout.tsx detecta automaticamente via onAuthStateChanged
+        } catch (e) {
+          window.alert('Não foi possível sair da conta.');
+        }
+      }
+      return;
+    }
+
+    // Nativo (Android / iOS): usa o Alert padrão
+    Alert.alert(
+      'Sair da conta',
+      'Tem certeza que deseja sair?',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Sair',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await auth().signOut();
+            } catch (e) {
+              Alert.alert('Erro', 'Não foi possível sair da conta.');
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const pickImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -281,6 +319,16 @@ export default function SettingsScreen() {
             onPress={() => router.push('/tutorial' as any)} 
           />
         </SectionCard>
+
+        {/* Logout */}
+        <TouchableOpacity
+          style={[styles.logoutBtn, { backgroundColor: C.primary + '15', borderColor: C.primary }]}
+          onPress={handleLogout}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.logoutIcon}>🚪</Text>
+          <Text style={[styles.logoutText, { color: C.primary }]}>Sair da conta</Text>
+        </TouchableOpacity>
 
         {/* Danger zone */}
         <TouchableOpacity
@@ -486,6 +534,19 @@ const styles = StyleSheet.create({
   rowRight: { alignItems: 'flex-end' },
   rowValue: { fontSize: FONT.base, fontWeight: '700' },
 
+  logoutBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACE.sm,
+    borderWidth: 1.5,
+    borderRadius: RADIUS.full,
+    padding: 14,
+    marginTop: SPACE.lg,
+    marginBottom: SPACE.sm,
+  },
+  logoutIcon: { fontSize: 18 },
+  logoutText: { fontSize: FONT.base, fontWeight: '700' },
   dangerBtn: {
     borderWidth: 1.5, borderRadius: RADIUS.full, padding: 14,
     alignItems: 'center', marginTop: SPACE.sm,

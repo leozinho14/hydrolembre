@@ -68,11 +68,28 @@ export const COLORS_DARK = {
   statusBar: 'light' as const,
 };
 
-export type Colors = Omit<typeof COLORS_LIGHT, 'statusBar'> & { statusBar: 'dark' | 'light' };
+export type ThemeColors = Omit<typeof COLORS_LIGHT, 'statusBar'> & { statusBar: 'dark' | 'light' };
 
-export function getColors(dark: boolean): Colors {
+export function getColors(dark: boolean): ThemeColors {
   return dark ? COLORS_DARK : COLORS_LIGHT;
 }
+
+export const Colors = {
+  light: {
+    text: COLORS_LIGHT.textPrimary,
+    background: COLORS_LIGHT.bg,
+    icon: COLORS_LIGHT.primary,
+    tabIconDefault: COLORS_LIGHT.tabBarInactive,
+    tabIconSelected: COLORS_LIGHT.tabBarActive,
+  },
+  dark: {
+    text: COLORS_DARK.textPrimary,
+    background: COLORS_DARK.bg,
+    icon: COLORS_DARK.primary,
+    tabIconDefault: COLORS_DARK.tabBarInactive,
+    tabIconSelected: COLORS_DARK.tabBarActive,
+  },
+};
 
 // Drink type colors & icons
 export const DRINK_CONFIG = {
